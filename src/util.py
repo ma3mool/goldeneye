@@ -616,6 +616,10 @@ def getNumSysName(name, bits=16, radix_up=5, radix_down=10, bias=None):
         return num_fp16(), name
     elif name == "bfloat16":
         return num_bfloat16(), name
+    elif name == "fp8_e4m3":
+        return num_fp8_e4m3(), name
+    elif name == "fp8_e5m2":
+        return num_fp8_e5m2(), name
 
     # generic number systems in PyTorch
     elif name == "fp_n":

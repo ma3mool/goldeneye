@@ -265,6 +265,120 @@ class num_bfloat16(_ieee754):
         return tensor.to(torch.bfloat16)
 
 
+class num_fp8_e4m3(_ieee754):
+    """FP8 E4M3 Number System (4-bit exponent, 3-bit mantissa)
+    
+    Used primarily for weights in transformer inference.
+    Range: [-448, 448], no inf representation (all exponent bits = 1 reserved for NaN)
+    """
+    def __init__(self):
+        super(num_fp8_e4m3, self).__init__(
+            exp_len=4,
+            mant_len=3,
+            bias=7,
+            denorm=True,
+            max_val=448.0,
+            min_val=None
+        )
+        self.has_inf = False
+
+    def real_to_format(self, num):
+        if abs(num) > self.max_val:
+            num = self.max_val if num > 0 else -self.max_val
+        return super().real_to_format(num)
+
+    def format_to_real(self, bit_arr):
+        exp_str = "".join(bit_arr[1:self.exp_len + 1])
+        mant_str = "".join(bit_arr[self.exp_len + 1:])
+        
+        if exp_str == "1" * self.exp_len and mant_str == "1" * self.mant_len:
+            return float('nan')
+        
+        if exp_str == "1" * self.exp_len:
+            sign = pow(-1, int(bit_arr[0]))
+            mant = _number_sys.bin_to_frac(mant_str) + 1
+            exp = int(exp_str, 2) - self.bias
+            return sign * mant * pow(2, exp)
+        
+        return super().format_to_real(bit_arr)
+
+    def real_to_format_tensor(self, tensor):
+        return self._quantize_fp8_e4m3(tensor)
+
+    def _quantize_fp8_e4m3(self, float_arr):
+        sign = torch.sign(float_arr)
+        float_arr = torch.abs(float_arr)
+        
+        float_arr = torch.clamp(float_arr, max=self.max_val)
+        
+        min_normal = 2 ** (-self.bias + 1)
+        min_subnormal = 2 ** (-self.bias - self.mant_len + 1)
+        float_arr[float_arr < min_subnormal] = 0
+        
+        mant, exp = torch.frexp(float_arr)
+        mant = 2 * mant
+        exp = exp - 1
+        
+        n_mant = self.mant_len
+        scale = 2 ** (-n_mant)
+        mant = ((mant / scale).round()) * scale
+        
+        power_exp = torch.exp2(exp.float())
+        
+        return sign * power_exp * mant
+
+
+class num_fp8_e5m2(_ieee754):
+    """FP8 E5M2 Number System (5-bit exponent, 2-bit mantissa)
+    
+    Used primarily for gradients in transformer training.
+    Range: [-57344, 57344], supports inf representation
+    """
+    def __init__(self):
+        super(num_fp8_e5m2, self).__init__(
+            exp_len=5,
+            mant_len=2,
+            bias=15,
+            denorm=True,
+            max_val=57344.0,
+            min_val=None
+        )
+        self.has_inf = True
+
+    def real_to_format(self, num):
+        if abs(num) > self.max_val:
+            return super().real_to_format(float('inf') if num > 0 else float('-inf'))
+        return super().real_to_format(num)
+
+    def real_to_format_tensor(self, tensor):
+        return self._quantize_fp8_e5m2(tensor)
+
+    def _quantize_fp8_e5m2(self, float_arr):
+        sign = torch.sign(float_arr)
+        float_arr = torch.abs(float_arr)
+        
+        inf_mask = float_arr > self.max_val
+        float_arr = torch.clamp(float_arr, max=self.max_val)
+        
+        min_subnormal = 2 ** (-self.bias - self.mant_len + 1)
+        float_arr[float_arr < min_subnormal] = 0
+        
+        mant, exp = torch.frexp(float_arr)
+        mant = 2 * mant
+        exp = exp - 1
+        
+        n_mant = self.mant_len
+        scale = 2 ** (-n_mant)
+        mant = ((mant / scale).round()) * scale
+        
+        power_exp = torch.exp2(exp.float())
+        
+        result = sign * power_exp * mant
+        result[inf_mask] = sign[inf_mask] * float('inf')
+        
+        return result
+
+
 class num_fixed_pt(_number_sys):
     """Fixed Point Number System"""
     # 1 bit for sign + len(integer part) + len(frac part)
