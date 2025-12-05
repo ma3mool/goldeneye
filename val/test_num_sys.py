@@ -334,6 +334,139 @@ def test_num_bfloat16():
                                     '0', '0', '1', '1', '0', '1', '0']) == 255)
 
 
+# FP8 E4M3
+def test_num_fp8_e4m3():
+    # bitwidth of 8, 1 sign bit, 4 exponent bits, 3 mantissa bits
+    fp8 = num_fp8_e4m3()
+
+    # basic conversion tests
+    assert(fp8.format_to_real(['0', '0', '1', '1', '1', '1', '0', '0']) == 1.0)
+    assert(fp8.real_to_format(1.0)
+           == ['0', '0', '1', '1', '1', '1', '0', '0'])
+
+    assert(fp8.format_to_real(['1', '0', '1', '1', '1', '1', '0', '0']) == -1.0)
+    assert(fp8.real_to_format(-1.0)
+           == ['1', '0', '1', '1', '1', '1', '0', '0'])
+
+    # larger values
+    assert(fp8.format_to_real(['0', '1', '0', '0', '0', '0', '0', '0']) == 2.0)
+    assert(fp8.real_to_format(2.0)
+           == ['0', '1', '0', '0', '0', '0', '0', '0'])
+
+    # smaller values
+    assert(fp8.format_to_real(['0', '0', '1', '1', '0', '1', '0', '0']) == 0.625)
+    assert(fp8.real_to_format(0.625)
+           == ['0', '0', '1', '1', '0', '1', '0', '0'])
+
+    # zero
+    assert(fp8.format_to_real(['0', '0', '0', '0', '0', '0', '0', '0']) == 0.0)
+    assert(fp8.real_to_format(0.0)
+           == ['0', '0', '0', '0', '0', '0', '0', '0'])
+    assert(fp8.format_to_real(['1', '0', '0', '0', '0', '0', '0', '0']) == 0.0)
+
+    # NaN (all exponent bits = 1, all mantissa bits = 1)
+    assert(math.isnan(fp8.format_to_real(
+           ['0', '1', '1', '1', '1', '1', '1', '1'])))
+    assert(math.isnan(fp8.format_to_real(
+           ['1', '1', '1', '1', '1', '1', '1', '1'])))
+
+    # max value (448)
+    assert(fp8.format_to_real(['0', '1', '1', '1', '1', '1', '1', '0']) == 448.0)
+    assert(fp8.real_to_format(448.0)
+           == ['0', '1', '1', '1', '1', '1', '1', '0'])
+
+    # clamping beyond max
+    result = fp8.real_to_format(500.0)
+    assert(fp8.format_to_real(result) == 448.0)
+
+    # tensor quantization
+    test1 = torch.tensor([[-1.0, 2.0, -0.5, 0.25],
+                          [-1.5, 4.0, 1.0, 0.125],
+                          [0.0, -0.0, -8.0, 16.0],
+                          [-0.25, 0.5, 0.75, -2.0]])
+
+    output1 = fp8.real_to_format_tensor(test1)
+    assert(output1.shape == test1.shape)
+    assert(output1[0][0].item() == -1.0)
+    assert(output1[0][1].item() == 2.0)
+    assert(output1[2][2].item() == -8.0)
+    assert(output1[2][3].item() == 16.0)
+
+    # bit flip tests
+    assert(fp8.single_bit_flip_in_format(1.0, 0) == 1.125)
+    assert(fp8.single_bit_flip_in_format(1.0, 7) == -1.0)
+
+    # convert_numsys_flip
+    assert(fp8.convert_numsys_flip(1.0, 0) == 1.0)
+    assert(fp8.convert_numsys_flip(1.0, 0, True) == 1.125)
+
+
+# FP8 E5M2
+def test_num_fp8_e5m2():
+    # bitwidth of 8, 1 sign bit, 5 exponent bits, 2 mantissa bits
+    fp8 = num_fp8_e5m2()
+
+    # basic conversion tests
+    assert(fp8.format_to_real(['0', '0', '1', '1', '1', '1', '0', '0']) == 1.0)
+    assert(fp8.real_to_format(1.0)
+           == ['0', '0', '1', '1', '1', '1', '0', '0'])
+
+    assert(fp8.format_to_real(['1', '0', '1', '1', '1', '1', '0', '0']) == -1.0)
+    assert(fp8.real_to_format(-1.0)
+           == ['1', '0', '1', '1', '1', '1', '0', '0'])
+
+    # larger values
+    assert(fp8.format_to_real(['0', '1', '0', '0', '0', '0', '0', '0']) == 2.0)
+    assert(fp8.real_to_format(2.0)
+           == ['0', '1', '0', '0', '0', '0', '0', '0'])
+
+    # smaller values (0.5)
+    assert(fp8.format_to_real(['0', '0', '1', '1', '1', '0', '0', '0']) == 0.5)
+    assert(fp8.real_to_format(0.5)
+           == ['0', '0', '1', '1', '1', '0', '0', '0'])
+
+    # zero
+    assert(fp8.format_to_real(['0', '0', '0', '0', '0', '0', '0', '0']) == 0.0)
+    assert(fp8.real_to_format(0.0)
+           == ['0', '0', '0', '0', '0', '0', '0', '0'])
+    assert(fp8.format_to_real(['1', '0', '0', '0', '0', '0', '0', '0']) == 0.0)
+
+    # infinity
+    assert(fp8.format_to_real(['0', '1', '1', '1', '1', '1', '0', '0'])
+           == float('inf'))
+    assert(fp8.format_to_real(['1', '1', '1', '1', '1', '1', '0', '0'])
+           == float('-inf'))
+
+    # NaN
+    assert(math.isnan(fp8.format_to_real(
+           ['0', '1', '1', '1', '1', '1', '0', '1'])))
+    assert(math.isnan(fp8.format_to_real(
+           ['1', '1', '1', '1', '1', '1', '1', '0'])))
+    assert(math.isnan(fp8.format_to_real(
+           ['0', '1', '1', '1', '1', '1', '1', '1'])))
+
+    # tensor quantization
+    test1 = torch.tensor([[-1.0, 2.0, -0.5, 0.25],
+                          [-1.5, 4.0, 1.0, 0.125],
+                          [0.0, -0.0, -8.0, 16.0],
+                          [-0.25, 0.5, 0.75, -2.0]])
+
+    output1 = fp8.real_to_format_tensor(test1)
+    assert(output1.shape == test1.shape)
+    assert(output1[0][0].item() == -1.0)
+    assert(output1[0][1].item() == 2.0)
+    assert(output1[2][2].item() == -8.0)
+    assert(output1[2][3].item() == 16.0)
+
+    # bit flip tests
+    assert(fp8.single_bit_flip_in_format(1.0, 0) == 1.25)
+    assert(fp8.single_bit_flip_in_format(1.0, 7) == -1.0)
+
+    # convert_numsys_flip
+    assert(fp8.convert_numsys_flip(1.0, 0) == 1.0)
+    assert(fp8.convert_numsys_flip(1.0, 0, True) == 1.25)
+
+
 # Fixed Point
 def test_fixed():
     # bitwidth of 6, 1 sign bit, 2 integer bits, 3 fraction bits
