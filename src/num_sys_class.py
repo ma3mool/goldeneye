@@ -350,6 +350,10 @@ class block_fp(_ieee754):
         power_exp_diff = torch.exp2(exp_diff)
         mant_adj = mant / power_exp_diff
 
+        # handle mantissa underflow after shifting
+        # values that become subnormal should be clamped to maintain valid representation
+        mant_adj[mant_adj < 1.0] = 0.0
+
         exp_adj = torch.full(exp.shape, shared_exp, device=float_arr.device)
 
         # exp should not be larger than max_exp
@@ -414,6 +418,10 @@ class block_fp(_ieee754):
         exp_diff = shared_exp - exp
         power_exp_diff = torch.exp2(exp_diff)
         mant_adj = mant / power_exp_diff
+
+        # handle mantissa underflow after shifting
+        # values that become subnormal should be clamped to maintain valid representation
+        mant_adj[mant_adj < 1.0] = 0.0
 
         exp_adj = torch.full(exp.shape, shared_exp, device=float_arr.device)
 
